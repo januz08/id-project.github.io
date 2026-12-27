@@ -17,17 +17,49 @@
   var list = function (items) {
     return "<ul>" + (items || []).map(function (i) { return "<li>" + esc(i) + "</li>"; }).join("") + "</ul>";
   };
+  var norm = function (s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  };
+
+  // Datos de contacto (config.js)
+  var site = window.SITE || {};
+  document.querySelectorAll("[data-site]").forEach(function (el) {
+    var key = el.dataset.site, val = site[key];
+    if (!val) { if (el.tagName === "A") el.hidden = true; return; }
+    if (key === "email") { el.href = "mailto:" + val; el.textContent = val; }
+    else if (key === "telefono") { el.href = "tel:" + val.replace(/[^\d+]/g, ""); el.textContent = val; }
+    else if (key === "whatsapp") { el.href = "https://wa.me/" + val.replace(/\D/g, ""); el.hidden = false; }
+    else if (key === "linkedin") { el.href = val; }
+    else { el.textContent = val; }
+  });
+
+  // Tema claro / oscuro
+  var root = document.documentElement;
+  document.querySelector(".theme-toggle").addEventListener("click", function () {
+    var current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var next = current === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("ac-theme", next); } catch (e) {}
+  });
 
   // Menú móvil
   var toggle = document.querySelector(".nav__toggle");
   var menu = document.getElementById("menu");
+  var closeMenu = function () { menu.classList.remove("is-open"); toggle.setAttribute("aria-expanded", false); };
   toggle.addEventListener("click", function () {
     var open = menu.classList.toggle("is-open");
     toggle.setAttribute("aria-expanded", open);
   });
-  menu.addEventListener("click", function (e) {
-    if (e.target.tagName === "A") { menu.classList.remove("is-open"); toggle.setAttribute("aria-expanded", false); }
-  });
+  menu.addEventListener("click", function (e) { if (e.target.tagName === "A") closeMenu(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+
+  // Barra: sombra al hacer scroll y sección activa
+  var nav = document.querySelector(".nav");
+  var onScroll = function () { nav.classList.toggle("is-scrolled", window.scrollY > 8); };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  var links = {};
+  menu.querySelectorAll('a[href^="#"]:not(.btn)').forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
 
   // Rejilla de puntos del gráfico del hero
   var grid = document.querySelector(".hero__chart .grid");
@@ -44,7 +76,7 @@
   var team = window.TEAM || [];
   var teamEl = document.getElementById("team");
   teamEl.innerHTML = team.map(function (m, i) {
-    return '<button class="member reveal" data-i="' + i + '" data-area="' + esc(m.area) + '" aria-haspopup="dialog">' +
+    return '<button class="member reveal" type="button" data-i="' + i + '" data-area="' + esc(m.area) + '" aria-haspopup="dialog">' +
       avatar(m) +
       '<span class="member__area">' + esc(m.area) + "</span>" +
       "<h3>" + esc(m.nombre) + "</h3>" +
@@ -54,18 +86,34 @@
       "</button>";
   }).join("");
 
-  // Filtros por área
+  // Filtros por área + búsqueda
   var areas = ["Todos"].concat(team.map(function (m) { return m.area; }).filter(function (a, i, arr) { return a && arr.indexOf(a) === i; }));
   var filters = document.querySelector(".filters");
+  var search = document.getElementById("team-search");
+  var empty = document.getElementById("team-empty");
+  var activeArea = "Todos";
   filters.innerHTML = areas.map(function (a, i) {
-    return '<button class="chip" aria-pressed="' + (i === 0) + '" data-area="' + esc(a) + '">' + esc(a) + "</button>";
+    return '<button class="chip" type="button" aria-pressed="' + (i === 0) + '" data-area="' + esc(a) + '">' + esc(a) + "</button>";
   }).join("");
+  var applyFilters = function () {
+    var q = norm(search.value.trim());
+    var shown = 0;
+    teamEl.querySelectorAll(".member").forEach(function (el) {
+      var m = team[+el.dataset.i];
+      var hay = norm([m.nombre, m.cargo, m.area, m.resumen].concat(m.especialidades || []).join(" "));
+      var ok = (activeArea === "Todos" || m.area === activeArea) && (!q || hay.indexOf(q) !== -1);
+      el.hidden = !ok;
+      if (ok) { shown++; el.classList.add("is-in"); }
+    });
+    empty.hidden = shown > 0;
+  };
   filters.addEventListener("click", function (e) {
     var b = e.target.closest(".chip"); if (!b) return;
     filters.querySelectorAll(".chip").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
-    var area = b.dataset.area;
-    teamEl.querySelectorAll(".member").forEach(function (m) { m.hidden = area !== "Todos" && m.dataset.area !== area; });
+    activeArea = b.dataset.area;
+    applyFilters();
   });
+  search.addEventListener("input", applyFilters);
 
   // Perfil (modal)
   var dlg = document.getElementById("profile");
@@ -91,7 +139,38 @@
   dlg.querySelector(".modal__close").addEventListener("click", function () { dlg.close(); });
   dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
 
-  // Contadores y revelado al hacer scroll
+  // Formulario de contacto
+  var form = document.getElementById("contact-form");
+  var status = form.querySelector(".form__status");
+  var setStatus = function (msg, kind) { status.textContent = msg; status.className = "form__status" + (kind ? " is-" + kind : ""); };
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var invalid = [];
+    form.querySelectorAll("[required]").forEach(function (f) {
+      var bad = !f.value.trim() || (f.type === "email" && !/^\S+@\S+\.\S+$/.test(f.value));
+      f.classList.toggle("is-invalid", bad);
+      if (bad) invalid.push(f);
+    });
+    if (invalid.length) { setStatus("Complete los campos obligatorios: nombre, correo y mensaje.", "error"); invalid[0].focus(); return; }
+    if (form._gotcha.value) return;
+    var data = new FormData(form);
+    if (site.formspree) {
+      var btn = form.querySelector("button[type=submit]");
+      btn.disabled = true; setStatus("Enviando…");
+      fetch("https://formspree.io/f/" + encodeURIComponent(site.formspree), { method: "POST", body: data, headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(); form.reset(); setStatus("Gracias. Recibimos su mensaje y le responderemos pronto.", "ok"); })
+        .catch(function () { setStatus("No se pudo enviar. Escríbanos directamente a " + (site.email || "nuestro correo") + ".", "error"); })
+        .then(function () { btn.disabled = false; });
+    } else {
+      var subject = "Consulta web" + (data.get("servicio") ? " — " + data.get("servicio") : "");
+      var text = "Nombre: " + data.get("nombre") + "\nEmpresa: " + (data.get("empresa") || "-") + "\nCorreo: " + data.get("correo") + "\n\n" + data.get("mensaje");
+      window.location.href = "mailto:" + (site.email || "") + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
+      setStatus("Se abrió su programa de correo para enviar el mensaje.", "ok");
+    }
+  });
+  form.addEventListener("input", function (e) { if (e.target.classList.contains("is-invalid") && e.target.value.trim()) e.target.classList.remove("is-invalid"); });
+
+  // Contadores, revelado al hacer scroll y sección activa
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var count = function (el) {
     var target = +el.dataset.count;
@@ -105,7 +184,7 @@
     };
     requestAnimationFrame(step);
   };
-  document.querySelectorAll(".card, .steps li, .stat").forEach(function (el) { el.classList.add("reveal"); });
+  document.querySelectorAll(".card, .steps li, .stat, .why__item, .sectors li").forEach(function (el) { el.classList.add("reveal"); });
   if ("IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
@@ -117,9 +196,18 @@
       });
     }, { threshold: 0.15 });
     document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        var a = links[en.target.id];
+        if (!a || !en.isIntersecting) return;
+        Object.keys(links).forEach(function (k) { links[k].classList.remove("is-active"); });
+        a.classList.add("is-active");
+      });
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    Object.keys(links).forEach(function (id) { var s = document.getElementById(id); if (s) spy.observe(s); });
   } else {
     document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("is-in"); });
-    document.querySelectorAll("[data-count]").forEach(count);
   }
 
   document.getElementById("year").textContent = new Date().getFullYear();
