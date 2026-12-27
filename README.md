@@ -6,8 +6,11 @@ Sitio estático (HTML, CSS y JS, sin dependencias) listo para GitHub Pages.
 
 - `index.html` — página: inicio, cifras, nosotros, servicios, método, equipo y contacto.
 - `styles.css` — estilos y tokens del sistema de diseño (colores, tipografía, espaciado).
+- `config.js` — **datos de contacto** (correo, teléfono, dirección, horario, WhatsApp, LinkedIn, Formspree).
 - `team.js` — **datos del equipo**. Edite aquí la información de cada CV.
-- `main.js` — menú móvil, tarjetas del equipo, filtros por área, perfil en ventana y animaciones.
+- `main.js` — menú móvil, modo claro/oscuro, tarjetas del equipo con búsqueda y filtros, perfil en ventana, formulario y animaciones.
+- `img/` — favicon e imagen para compartir en redes (`og-image.png`).
+- `404.html`, `robots.txt`, `sitemap.xml` — página de error y archivos para buscadores.
 
 ## Cómo actualizar el equipo
 
@@ -17,6 +20,7 @@ Sitio estático (HTML, CSS y JS, sin dependencias) listo para GitHub Pages.
 
 ## Pendiente de completar
 
-- Correo, teléfono y dirección reales en la sección de contacto (`index.html`).
+- Correo, teléfono, dirección y WhatsApp reales en `config.js`.
 - Cifras de la sección de estadísticas (`data-count`).
-- El formulario usa `mailto:`; para recibir mensajes sin abrir el cliente de correo, conecte un servicio como Formspree.
+- Formulario: cree un formulario gratuito en https://formspree.io y ponga su ID en `config.js` (`formspree`) para recibir los mensajes directo en su correo. Sin él, el formulario abre el programa de correo del visitante.
+- Si cambia el nombre del repositorio o usa un dominio propio, actualice las URLs de `index.html` (canonical, og:*), `404.html`, `robots.txt` y `sitemap.xml`.
